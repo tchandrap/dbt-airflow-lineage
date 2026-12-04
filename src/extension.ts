@@ -9,6 +9,7 @@ import { LineageIndex, ResolvedPipeline, scanAirflow } from './index';
 import { applyEdits, readMeta, Edits, MetaError, Target } from './meta';
 import { buildPayload, defaultFilter, FilterState } from './payload';
 import { preparePipelines } from './pipelines';
+import { dagLink, dagSource, DagSourceInput, loadDagLinkScript, existingScript } from './dagLink';
 import { legacyReportEntry, ReportConfig, reportMatch, reportsConfigured, runTool, TOOLS } from './tools';
 import { claudeCodeCommand, claudeDesktopConfigPath, codexToml, jsonEntry, mergeClaudeDesktopConfig, McpServerSpec } from './mcp/clients';
 import type { Graph } from './types';
@@ -431,6 +432,8 @@ let impactOn = false; // the Impact view: only the paths from the focused model 
 const payload = (id: string) => buildPayload(index!, filter, id, depthOf('upstreamDepth'), depthOf('downstreamDepth'), expanded, impactOn ? reportConfig() : null);
 const clearExpanded = () => { expanded.up.clear(); expanded.down.clear(); };
 const DEFAULT_DEPTH = 2;
+/** Show a model's own lineage. A search or filter decides which nodes are drawn, so it is cleared; otherwise the old graph would just stay. */
+function focusModel(id: string) { focusId = id; clearExpanded(); filter = defaultFilter(); }
 
 // ---------------- YAML metadata (description / tests) ----------------
 
@@ -495,7 +498,7 @@ async function showLineage(id?: string) {
     }
   }
   if (!id) return;
-  focusId = id; clearExpanded();
+  focusModel(id);
   // Focusing the view resolves it (first time) and brings the bottom-panel tab forward.
   await vscode.commands.executeCommand('dbtAirflow.lineage.focus');
   post();
@@ -537,7 +540,8 @@ class LineageView implements vscode.WebviewViewProvider {
         case 'syncDags': await syncDags(); break;
         case 'setupAirflow': await setupAirflow(); break;
         case 'rescan': reloadAll(); break;
-        case 'openPipeline': { const p = index.pipelines.find((x) => x.id === m.id); if (p) openAt(typeof m.file === 'string' && p.alsoIn?.some((a) => a.file === m.file) ? m.file : p.file, m.line ?? p.line); break; }
+        case 'openAirflow': { const p = index.pipelines.find((x) => x.id === m.id); if (p) await openInAirflow(p); break; }
+        case 'openPipeline': { const p = index.pipelines.find((x) => x.id === m.id); if (p) await openDagFile(p.name, typeof m.file === 'string' && p.alsoIn?.some((a) => a.file === m.file) ? m.file : p.file, m.line ?? p.line); break; }
       }
     });
   }
@@ -555,7 +559,7 @@ function post() {
 function followActiveEditor() {
   const uri = vscode.window.activeTextEditor?.document.uri;
   const id = uri && modelIdForUri(uri);
-  if (id && id !== focusId && view?.visible) { focusId = id; clearExpanded(); void resetDepths().then(post); }
+  if (id && id !== focusId && view?.visible) { focusModel(id); void resetDepths().then(post); }
 }
 
 /** A different model file: start from the default 2 upstream / 2 downstream again. */
@@ -568,6 +572,31 @@ function openNode(id: string) {
   const n = index?.graph.nodes[id];
   if (n?.path) openAt(path.join(projectDir, n.path), 1);
 }
+/** "View code": your own copy of the DAG file when the source script finds one, else the file that was read. */
+/** The user's script file for a setting. Empty, or a file that is not there (settings shared with another machine, say), means the default. */
+function userScript(key: 'dagLinkScript' | 'dagSourceScript'): string | undefined {
+  const setting = cfg().get<string>(key);
+  const file = existingScript(setting, vscode.workspace.workspaceFolders?.[0]?.uri.fsPath);
+  if (setting?.trim() && !file) out.appendLine(`dbtAirflow.${key}: ${setting} was not found, so the default is used.`);
+  return file;
+}
+
+async function openDagFile(name: string, file: string, line: number) {
+  const scriptFile = userScript('dagSourceScript');
+  let target = { file, line };
+  if (scriptFile) {
+    try {
+      if (!vscode.workspace.isTrusted) throw new Error('it only runs in a trusted workspace');
+      const script = loadDagLinkScript<(i: DagSourceInput) => unknown>(scriptFile);
+      target = dagSource(name, file, line, airflowDirs(), script) ?? target;
+    } catch (e: any) {
+      out.appendLine(`DAG source script: ${e?.stack ?? e}`);
+      void vscode.window.showWarningMessage(`DAG source script failed, showing the file that was read: ${e?.message ?? e}`);
+    }
+  }
+  await openAt(target.file, target.line);
+}
+
 async function openAt(file: string, line: number) {
   const doc = await vscode.workspace.openTextDocument(file);
   const pos = new vscode.Position(Math.max(0, line - 1), 0);
@@ -599,6 +628,7 @@ svg#graph.grabbing{cursor:grabbing}
 .muted{opacity:.65}.row{display:flex;gap:6px;margin:6px 0 2px;flex-wrap:wrap;align-items:center}
 button{background:var(--vscode-button-background);color:var(--vscode-button-foreground);border:0;padding:3px 9px;border-radius:3px;cursor:pointer;font-size:11px}
 button:hover{background:var(--vscode-button-hoverBackground)}button.sec{background:var(--vscode-button-secondaryBackground,#3a3d41);color:var(--vscode-button-secondaryForeground,#ddd)}
+button.act{display:inline-flex;gap:6px;align-items:center;padding:5px 11px;border-radius:5px;font-size:12px;border:1px solid var(--vscode-button-border,rgba(128,128,128,.45))}button.act:hover{border-color:var(--vscode-focusBorder);filter:brightness(1.15)}button.act:focus-visible{outline:1px solid var(--vscode-focusBorder);outline-offset:2px}
 button.on{outline:1px solid var(--vscode-focusBorder)}button:disabled{opacity:.45;cursor:default}
 input[type=text],textarea,select{background:var(--vscode-input-background);color:var(--vscode-input-foreground);border:1px solid var(--vscode-input-border,#555);border-radius:3px;padding:3px 6px;font:inherit;box-sizing:border-box}
 input[type=text],textarea{width:100%}textarea{resize:vertical;min-height:54px}
@@ -905,10 +935,7 @@ async function connectAi() {
   for (const { id } of picks) {
     await next();
     if (id === 'claude-code') {
-      const t = vscode.window.createTerminal('claude mcp add');
-      t.show();
-      t.sendText(claudeCodeCommand(server), false);
-      vscode.window.showInformationMessage('Press Enter in the terminal to add the dbt lineage server to Claude Code (needs the `claude` command installed).');
+      await addToClaudeCode(server);
     } else if (id === 'claude-desktop') {
       const file = claudeDesktopConfigPath(process.platform, os.homedir(), process.env.APPDATA);
       const ok = await vscode.window.showInformationMessage('Add the dbt lineage server to Claude Desktop?', { modal: true, detail: `This adds one entry to ${file}. Your other settings are kept and a backup copy is saved next to it.` }, 'Add');
@@ -1085,6 +1112,61 @@ async function openExtensionSettings() {
   await vscode.commands.executeCommand('workbench.action.openSettings', '@ext:tchandrap.dbt-airflow-lineage');
 }
 
+async function openInAirflow(p: LineageIndex['pipelines'][number]) {
+  const host = cfg().get<string>('airflowHost') ?? '';
+  const scriptFile = userScript('dagLinkScript');
+  let url: string | undefined;
+  try {
+    let script;
+    if (scriptFile) {
+      if (!vscode.workspace.isTrusted) throw new Error('it only runs in a trusted workspace');
+      script = loadDagLinkScript(scriptFile);
+    }
+    url = dagLink({ name: p.name, file: p.file, line: p.line, alsoIn: p.alsoIn?.map((a) => a.file) ?? [], nameFromFile: !p.explicitName, dagsRoots: airflowDirs(), host }, script);
+  } catch (e: any) {
+    out.appendLine(`DAG link script: ${e?.stack ?? e}`);
+    const c = await vscode.window.showErrorMessage(`DAG link script failed: ${e?.message ?? e}`, 'Show output', 'Open Settings');
+    if (c === 'Show output') out.show();
+    else if (c) await vscode.commands.executeCommand('workbench.action.openSettings', 'dbtAirflow.dagLinkScript');
+    return;
+  }
+  if (url) { await vscode.env.openExternal(vscode.Uri.parse(url)); return; }
+  const set = host.trim();
+  const c = await vscode.window.showWarningMessage(set
+    ? `"${set}" is not a web address. Set dbtAirflow.airflowHost to your Airflow's address, for example https://airflow.example.com.`
+    : 'Set your Airflow address first (dbtAirflow.airflowHost), for example https://airflow.example.com.', 'Open Settings');
+  if (c) await vscode.commands.executeCommand('workbench.action.openSettings', 'dbtAirflow.airflowHost');
+}
+
+/** The chat Ask AI opens: Claude Code's panel, or the editor's own chat. */
+const useClaudeChat = () => {
+  const want = cfg().get<string>('ai.chat', 'auto');
+  return want === 'claude' || (want === 'auto' && !!vscode.extensions.getExtension('anthropic.claude-code'));
+};
+
+async function addToClaudeCode(server: McpServerSpec) {
+  const t = vscode.window.createTerminal('claude mcp add');
+  t.show();
+  t.sendText(claudeCodeCommand(server), false);
+  await ctx.globalState.update('claudeServerAdded', true);
+  vscode.window.showInformationMessage('Press Enter in the terminal to add the dbt lineage server to Claude Code (needs the `claude` command installed).');
+}
+
+/** Opens a new Claude Code chat with the question typed in (not sent). */
+async function askClaude(query: string) {
+  try { await vscode.commands.executeCommand('claude-vscode.primaryEditor.open', undefined, query); }
+  catch {
+    await vscode.env.clipboard.writeText(query);
+    vscode.window.showWarningMessage('Could not open Claude Code (is its extension installed?). The question is copied. You can change the chat with the setting dbtAirflow.ai.chat.');
+    return;
+  }
+  if (!ctx.globalState.get('claudeServerAdded'))
+    void vscode.window.showInformationMessage('Claude Code needs the lineage server added once. Skip this if you already did.', 'Add it', 'Already done').then(async (c) => {
+      if (c === 'Add it') await addToClaudeCode(externalServer());
+      else if (c) await ctx.globalState.update('claudeServerAdded', true);
+    });
+}
+
 /** Opens VS Code's own chat in agent mode with a ready question about the focused model. Offers to turn the optional AI feature on first. */
 async function askAi() {
   const cursor = isCursor();
@@ -1111,6 +1193,7 @@ async function askAi() {
   const id = focusId ?? (uri && modelIdForUri(uri));
   const name = id && index?.graph.nodes[id]?.name;
   const query = `Using the dbt lineage tools, which reports are impacted if I change ${name ?? '<model name>'}, and which Airflow pipelines run them?`;
+  if (useClaudeChat()) { await askClaude(query); return; }
   if (cursor) { // Cursor's chat has no command to prefill a question, so hand it over through the clipboard
     await vscode.env.clipboard.writeText(query);
     vscode.window.showInformationMessage('The local MCP server is set up. The question is copied: open Cursor\'s chat (Cmd+L), switch to Agent, and paste it.');
@@ -1123,7 +1206,7 @@ async function askAi() {
 /** Every setting except the depths and the report/AI settings: a change in any of these needs a fresh index. */
 const reloadSignature = () => {
   const props = Object.keys(ctx.extension.packageJSON?.contributes?.configuration?.properties ?? {}).map((k) => k.replace(/^dbtAirflow\./, ''));
-  return JSON.stringify(props.filter((k) => k !== 'upstreamDepth' && k !== 'downstreamDepth' && !k.startsWith('reports.') && !k.startsWith('critical.') && !k.startsWith('ai.')).map((k) => cfg().get(k)));
+  return JSON.stringify(props.filter((k) => k !== 'upstreamDepth' && k !== 'downstreamDepth' && k !== 'airflowHost' && k !== 'dagLinkScript' && k !== 'dagSourceScript' && !k.startsWith('reports.') && !k.startsWith('critical.') && !k.startsWith('ai.')).map((k) => cfg().get(k)));
 };
 let lastSignature = '';
 

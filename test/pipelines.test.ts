@@ -1,5 +1,5 @@
 import { describe, it, expect } from 'vitest';
-import { filterPipelines, matchesPattern, mergeByName, preparePipelines } from '../src/pipelines';
+import { filterPipelines, matchesPattern, mergeByName, preparePipelines, dagUrl } from '../src/pipelines';
 import { LineageIndex } from '../src/index';
 import type { Graph, GNode, Pipeline } from '../src/types';
 
@@ -53,5 +53,16 @@ describe('the same DAG name in several files', () => {
     const g: Graph = { nodes: { [n.id]: n }, parents: { [n.id]: [] }, children: { [n.id]: [] }, selectors: {} };
     expect(new LineageIndex(g, [cfg, gen]).triggersFor(n.id).length).toBe(2);
     expect(new LineageIndex(g, preparePipelines([cfg, gen])).triggersFor(n.id).length).toBe(1);
+  });
+});
+
+describe('dagUrl', () => {
+  it('builds the DAG page address from the host', () => {
+    expect(dagUrl('https://airflow.example.com/', 'my_dag')).toBe('https://airflow.example.com/dags/my_dag');
+    expect(dagUrl(' airflow.example.com ', 'a.b')).toBe('https://airflow.example.com/dags/a.b');
+    expect(dagUrl('http://localhost:8080/airflow//', 'x')).toBe('http://localhost:8080/airflow/dags/x');
+  });
+  it('refuses an empty or non-web host', () => {
+    for (const h of [undefined, '', '  ', 'javascript://alert(1)', 'file:///tmp', 'https://']) expect(dagUrl(h, 'x')).toBeUndefined();
   });
 });
