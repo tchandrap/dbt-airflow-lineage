@@ -1,18 +1,12 @@
 # dbt airflow lineage
 
-**Know which reports and pipelines a dbt change will break, and ask your AI agent about it.** A VS Code / Cursor extension that draws your dbt lineage, shows which Airflow pipelines run and ingest every model, and understands dbt selectors (`tag:daily`, `model+`, `1+model+1`, `--exclude …`).
+**Chat with your dbt lineage: ask your AI agent what a change will break, then jump straight to the DAG in your Airflow.** A VS Code / Cursor extension that draws your dbt lineage, shows which Airflow pipelines run and ingest every model, and understands dbt selectors (`tag:daily`, `model+`, `1+model+1`, `--exclude …`).
 
-![Impact and chat with your lineage, on a made-up shop project: click a model, press Impact to see the reports and critical models it reaches, then ask your AI agent the same question](docs/demo-impact-chat.gif)
-
-## Impact: what does my change break?
-
-Click a model and press **Impact**. Only the paths to the **reports** and **critical models** it reaches are drawn (critical models amber, reports red), and a panel lists each one with its path and the Airflow pipelines, with schedules, that run it. You decide what counts as a report or a critical model: dbt exposures, tags, folders, files or any dbt selector.
-
-![The Impact panel: one report and two critical models reached from a model, each with its path and the pipelines that run it](docs/impact.png)
+![On a made-up shop project: press Impact, ask your AI agent the same question, then open the DAG in your Airflow](docs/demo-impact-chat.gif)
 
 ## Chat with your lineage
 
-Turn on **Ask AI** (optional, off by default) and your editor's agent answers from your real graph instead of guessing:
+Turn on **Ask AI** (optional, off by default) and your agent answers from your real graph instead of guessing. The button opens a Claude Code chat when its extension is installed, or your editor's own chat, with the question filled in:
 
 - "What breaks if I change `dim_customer`?"
 - "Which reports does `stg_orders` impact, and which pipelines run them?"
@@ -25,7 +19,26 @@ It uses a bundled, **local, read-only** MCP server: no network, no API key. In C
 
 *Pictures use a made-up shop project. The chat window is an illustration of the editor's agent; the answer text comes from the extension itself.*
 
+## Go straight to your Airflow
+
+Click an Airflow badge to see every pipeline behind a model. **View code** opens the DAG file, and **Open in Airflow** opens that DAG in your browser (set `dbtAirflow.airflowHost` to your Airflow's address).
+
+![The Airflow dialog: each pipeline with its schedule, selector, and the View code and Open in Airflow buttons](docs/airflow.png)
+
+Using a DAG factory, or keeping DAGs in a local repo? Two small optional scripts teach the buttons your setup: [DAG link](examples/dag-link.example.js) (`dbtAirflow.dagLinkScript`) and [DAG source](examples/dag-source.example.js) (`dbtAirflow.dagSourceScript`).
+
+## Impact: what does my change break?
+
+Click a model and press **Impact**. Only the paths to the **reports** and **critical models** it reaches are drawn (critical models amber, reports red), and a panel lists each one with its path and the Airflow pipelines, with schedules, that run it. You decide what counts as a report or a critical model: dbt exposures, tags, folders, files or any dbt selector.
+
+![The Impact panel: one report and two critical models reached from a model, each with its path and the pipelines that run it](docs/impact.png)
+
 ## What's new
+
+**0.2.3**
+- **Ask AI** opens Claude Code with the question typed in when it is installed (`dbtAirflow.ai.chat` chooses).
+- **Open in Airflow** and **View code** buttons on every pipeline, with optional scripts for DAG factories and local repos.
+- Fix: **Show Lineage for Current Model** now switches model even when a search or filter was active.
 
 **0.2.1**
 - One pipeline per DAG name: a DAG defined in a config file and in the file generated from it is shown once, with an "also defined in" link.
@@ -44,7 +57,7 @@ See the [full changelog](CHANGELOG.md).
 ## What you get
 
 - **Lineage graph** from your `target/manifest.json`: drag nodes, pan, zoom, and click a node to center it and animate its upstream (blue) and downstream (orange) links.
-- **Which pipelines run a model.** The extension reads your Airflow DAG code, finds the dbt selections (`dbt_selector=`, `dbt_exclude=`, `"selector"`, `dbt run --select … --exclude …`) and resolves them with a built-in implementation of the dbt selector language. Click the Airflow badge on a node to see every pipeline, its schedule, and the exact selector that matched.
+- **Which pipelines run a model.** The extension reads your Airflow DAG code, finds the dbt selections (`dbt_selector=`, `dbt_exclude=`, `"selector"`, `dbt run --select … --exclude …`) and resolves them with a built-in implementation of the dbt selector language. Click the Airflow badge on a node to see every pipeline, its schedule, and the exact selector that matched, and open it in your code or in Airflow.
 - **Which pipeline ingests a table.** DAGs that write to a BigQuery table (`bq_dataset` + `bq_table`, `target_table`, …) are matched to the dbt source or model by its real dataset and table name. They get a separate teal badge.
 - **dbt selector search.** A floating search box takes real dbt syntax: `tag:finance,tag:daily`, `+orders`, `1+orders+1`, `orders+1`, `path:models/marts`. A `+` in the selector sets the upstream / downstream depth for you.
 - **Filter** by select, exclude, resource type, and model materialization (table, view, incremental, ephemeral, materialized view). **Find in graph** dims everything but the nodes you type.
@@ -62,8 +75,8 @@ See the [full changelog](CHANGELOG.md).
 
 |  |  |
 |---|---|
-| ![Model dialog](docs/model.png) | ![Airflow pipelines dialog](docs/airflow.png) |
-| ![Ingestion pipeline](docs/ingest.png) | ![Filter](docs/filter.png) |
+| ![Model dialog](docs/model.png) | ![Ingestion pipeline](docs/ingest.png) |
+| ![Filter](docs/filter.png) | |
 
 *(Screenshots use a small made-up shop project.)*
 
@@ -155,6 +168,9 @@ Search for "dbt Airflow" in Settings, or edit `settings.json`:
 | `dbtAirflow.projectDir` | auto-detect | Folder with `dbt_project.yml`. |
 | `dbtAirflow.manifestPath` | `target/manifest.json` | Manifest path relative to the project. |
 | `dbtAirflow.airflowSource` | `auto` | `none`, `local`, `gcs`, or `auto` (local if `airflowPaths` is set). |
+| `dbtAirflow.airflowHost` | empty | Address of your Airflow web UI (for example `https://airflow.example.com`), for **Open in Airflow**. |
+| `dbtAirflow.dagLinkScript` | empty | Your script to customize the **Open in Airflow** link, e.g. for a DAG factory ([example](examples/dag-link.example.js)). |
+| `dbtAirflow.dagSourceScript` | empty | Your script to customize which file **View code** opens ([example](examples/dag-source.example.js)). |
 | `dbtAirflow.airflowPaths` | `[]` | DAG folders for the local source. |
 | `dbtAirflow.dagsBucket` | empty | `gs://bucket/folder` for the GCS source. |
 | `dbtAirflow.dagsDownloadDir` | extension storage | Where to keep the downloaded DAGs. |
@@ -164,6 +180,7 @@ Search for "dbt Airflow" in Settings, or edit `settings.json`:
 | `dbtAirflow.reports.include` / `exclude` | `[]` | What counts as a **report**. Combined entries: `exposures`, `tag:report`, `folder:reporting`, `file:rpt_pnl.sql`, `path:models/marts`, or any dbt selector. |
 | `dbtAirflow.critical.include` / `exclude` | `[]` | Which models are **critical**, written the same way (for example `tag:critical`). |
 | `dbtAirflow.pipelines.include` / `exclude` | `[]` | Show only some DAGs (or hide some), by DAG name, file or folder, with wildcards (for example `["my_dag"]`). |
+| `dbtAirflow.ai.chat` | `auto` | Which chat **Ask AI** opens: `claude`, `editor`, or `auto` (Claude Code if installed). |
 | `dbtAirflow.ai.enabled` | `false` | Optional AI (see above). The **Ask AI** button asks before turning it on. |
 
 Every setting has a longer description with examples in the Settings screen. Example:

@@ -14,3 +14,4 @@ CONTRIBUTING.md
 **/*.ts
 *.vsix
 .gitignore
+examples/**

@@ -119,6 +119,8 @@ const post = (m: any) => vscode.postMessage(m);
 
 // ---------------------------------------------------------------- icons (16px line icons) + hover tooltips
 const ICONS: Record<string, string> = {
+  code: '<path d="M5.5 4.5L2 8l3.5 3.5M10.5 4.5L14 8l-3.5 3.5"/>',
+  external: '<path d="M9 2.5h4.5V7M13.5 2.5L7.5 8.5M12 9.5v4H2.5V4h4"/>',
   cube: '<path d="M8 1.5l5.5 3v7L8 14.5l-5.5-3v-7z"/><path d="M2.5 4.5L8 8l5.5-3.5M8 8v6.5"/>',
   // table = solid cube · view = dotted cube · incremental = top piece popped out · ephemeral = dashed cube
   cube_dots: '<path stroke-width="1.9" stroke-dasharray="0.01 2.15" d="M8 1.5l5.5 3v7L8 14.5l-5.5-3v-7z"/><path stroke-width="1.9" stroke-dasharray="0.01 2.15" d="M2.5 4.5L8 8l5.5-3.5M8 8v6.5"/>',
@@ -567,8 +569,8 @@ function renderAirflow() {
     if (p.alsoIn?.length) r.append(h('div', { className: 'muted', title: 'The same DAG name is defined in more than one file; they are shown once.' }, 'also defined in ', ...p.alsoIn.flatMap((a, i) => [i ? ', ' : '', h('a', { style: 'cursor:pointer', onclick: (e: Event) => { e.stopPropagation(); post({ type: 'openPipeline', id: p.id, file: a.file, line: a.line }); } }, fileOf(a.file))])));
     lines.forEach((l) => r.append(l));
     r.append(h('div', { className: 'row' },
-      h('button', { className: 'sec', onclick: (e: Event) => { e.stopPropagation(); post({ type: 'openPipeline', id: p.id, line }); } }, 'Open DAG'),
-      ...(activePipeline === p.id ? [h('span', { className: 'muted' }, 'highlighted in graph')] : [])));
+      h('button', { className: 'act sec', title: 'Open the DAG file in the editor', onclick: (e: Event) => { e.stopPropagation(); post({ type: 'openPipeline', id: p.id, line }); } }, ico('code', 13), 'View code'),
+      h('button', { className: 'act', title: 'Open this DAG in the Airflow web UI (your browser)', onclick: (e: Event) => { e.stopPropagation(); post({ type: 'openAirflow', id: p.id }); } }, 'Open in Airflow', ico('external', 13))));
     body.append(r);
   };
   const section = (title: string, icon: Node, hint: string, rows: () => void, count: number) => {
@@ -1247,7 +1249,7 @@ const askBtn = document.getElementById('askai')!;
   bubble.append(el('text', { x: 29, y: 15.5, 'text-anchor': 'middle', 'font-size': 10.5, 'font-weight': 700, fill: 'currentColor' }, 'Ask AI'));
   askBtn.replaceChildren(bubble);
 }
-askBtn.setAttribute('data-tip', 'Ask the AI agent which reports this model impacts (opens VS Code chat)');
+askBtn.setAttribute('data-tip', 'Ask the AI agent which reports this model impacts (opens a chat with the question filled in)');
 askBtn.addEventListener('click', () => post({ type: 'askAi' }));
 const settingsBtn = document.getElementById('settingsbtn')!;
 settingsBtn.replaceChildren(ico('gear', 17));
@@ -1335,7 +1337,7 @@ window.addEventListener('message', (ev) => {
   if (searched) { selected = data.seeds![0]; draw(); centerOn(selected, 0.9); }
   if (left !== 'model') renderLeft(); // keep in-progress YAML edits untouched when only the filter/legend changed
   if (filterOpen) renderFilter();
-  askBtn.setAttribute('data-tip', data.ai ? 'Ask the AI agent which reports this model impacts (opens VS Code chat)' : 'Ask the AI agent which reports this model impacts. AI is off: you will be asked to turn it on first.');
+  askBtn.setAttribute('data-tip', data.ai ? 'Ask the AI agent which reports this model impacts (opens a chat with the question filled in)' : 'Ask the AI agent which reports this model impacts. AI is off: you will be asked to turn it on first.');
   if (!suggestAttached) { suggestAttached = true; attachSuggest(q, data.allTags); }
   // a selector with + operators (1+m+1, m+1) sets the depths itself; -1 = unlimited
   for (const [inp, v] of [[up, data.depthUp], [down, data.depthDown]] as const) {

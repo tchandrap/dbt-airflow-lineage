@@ -1,5 +1,14 @@
 # Changelog
 
+## 0.2.3 — 2026-12-04
+
+- Fix: **Show Lineage for Current Model** (and following the file you edit) now shows the new model even when a search or filter was active; the search or filter is cleared. Before, the graph only re-animated.
+- The Airflow dialog has an **Open in Airflow** button that opens the DAG in your browser. Set your Airflow address in `dbtAirflow.airflowHost`. The "highlighted in graph" text is gone.
+- New setting `dbtAirflow.dagLinkScript`: a small JavaScript file that tells **Open in Airflow** the real DAG id when your code builds the names. It does not run in an untrusted workspace. See `examples/dag-link.example.js`.
+- The buttons in the Airflow dialog are clearer: **View code** and **Open in Airflow**, with icons and a hover outline.
+- New setting `dbtAirflow.dagSourceScript`: **View code** can open your own checkout of a DAG file instead of the downloaded copy. See `examples/dag-source.example.js`.
+- **Ask AI** opens Claude Code with the question filled in when its extension is installed. The setting `dbtAirflow.ai.chat` chooses Claude or the editor's own chat.
+
 ## 0.2.2 — 2026-11-17
 
 - New Marketplace description and README that lead with the two main features: **Impact** (which reports and critical models a change reaches, with the pipelines that run them) and **chat with your lineage** (your AI agent answers from the real graph through the local, read-only MCP server). Includes a new short demo, screenshots and example questions, plus a "What's new" section.

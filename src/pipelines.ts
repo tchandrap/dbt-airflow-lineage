@@ -61,3 +61,14 @@ export interface PipelineFilter { include?: readonly string[]; exclude?: readonl
 
 /** Filter first (so excluding the generated folder keeps the hand-written definition), then one entry per DAG name. */
 export const preparePipelines = (raw: Pipeline[], f: PipelineFilter = {}): Pipeline[] => mergeByName(filterPipelines(raw, f.include, f.exclude));
+
+/** The DAG's page in the Airflow web UI, or undefined when the host is empty or not an http(s) address. */
+export function dagUrl(host: string | undefined, dagId: string): string | undefined {
+  const h = (host ?? '').trim();
+  if (!h) return undefined;
+  try {
+    const u = new URL(h.includes('://') ? h : `https://${h}`);
+    if (u.protocol !== 'https:' && u.protocol !== 'http:') return undefined;
+    return `${u.origin}${u.pathname.replace(/\/+$/, '')}/dags/${encodeURIComponent(dagId)}`;
+  } catch { return undefined; }
+}

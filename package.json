@@ -1,8 +1,8 @@
 {
   "name": "dbt-airflow-lineage",
   "displayName": "dbt airflow lineage",
-  "description": "Know which reports and pipelines a dbt change breaks, and chat with your lineage through your AI agent (optional, local, read-only). dbt lineage graph with the Airflow pipelines that run and ingest each model.",
-  "version": "0.2.2",
+  "description": "Chat with your dbt lineage through your AI agent (optional, local, read-only): see which reports and pipelines a change breaks, and open the DAG straight in your Airflow.",
+  "version": "0.2.3",
   "publisher": "tchandrap",
   "license": "MIT",
   "author": {
@@ -213,6 +213,23 @@
           "markdownDescription": "Where the Airflow pipelines come from. The **Sync DAGs** button in the lineage view asks the first time you click it, and you can change it later with the command **dbt Airflow: Set up Airflow**.\n\n- `auto`: use `local` when `airflowPaths` is set, otherwise no pipelines\n- `none`: do not show Airflow pipelines\n- `local`: read DAG code from the folders in `airflowPaths`\n- `gcs`: copy DAGs from the bucket in `dagsBucket` (needs `gcloud`)",
           "order": 30
         },
+        "dbtAirflow.airflowHost": {
+          "type": "string",
+          "default": "",
+          "markdownDescription": "The address of your Airflow web UI, used by **Open in Airflow** in the pipeline dialog. Example: `https://airflow.example.com`. The button opens `<address>/dags/<dag name>` in your browser."
+        },
+        "dbtAirflow.dagLinkScript": {
+          "type": "string",
+          "default": "",
+          "scope": "resource",
+          "markdownDescription": "Customize the **Open in Airflow** link with your own JavaScript file, for example if you use a DAG factory. Leave empty for the default. Only use a script you trust. Example: `examples/dag-link.example.js` in the repository."
+        },
+        "dbtAirflow.dagSourceScript": {
+          "type": "string",
+          "default": "",
+          "scope": "resource",
+          "markdownDescription": "Customize which file **View code** opens with your own JavaScript file, for example if you use a DAG factory or keep your DAGs in a local repo. Leave empty for the default. Only use a script you trust. Example: `examples/dag-source.example.js` in the repository."
+        },
         "dbtAirflow.dagsDownloadDir": {
           "type": "string",
           "default": "",
@@ -236,6 +253,21 @@
           "default": false,
           "markdownDescription": "Optional AI. Lets your editor's AI agent (the VS Code agent or the Cursor agent) ask this extension about your lineage, for example which reports a model change impacts, which pipelines run it, or what a selector picks. Off by default: when off, nothing is registered and nothing is sent anywhere.\n\nThe **Ask AI** button asks for confirmation and turns this on for you. In Cursor it sets up a local MCP server (a small program on your machine, read-only, no network). The AI only receives model, report and pipeline names, never SQL or data.",
           "order": 50
+        },
+        "dbtAirflow.ai.chat": {
+          "type": "string",
+          "enum": [
+            "auto",
+            "claude",
+            "editor"
+          ],
+          "default": "auto",
+          "enumDescriptions": [
+            "Claude Code if its extension is installed, otherwise the editor's own chat.",
+            "Claude Code.",
+            "The editor's own chat (GitHub Copilot Chat in VS Code, Cursor's chat in Cursor)."
+          ],
+          "markdownDescription": "Which chat the **Ask AI** button opens."
         },
         "dbtAirflow.reports.include": {
           "markdownDescription": "What counts as a **report** for the **Impact** button and the AI questions. A list of sources that are **combined**; add as many as you need. Click **Impact** in the lineage view to build the list with a picker, or edit it here.\n\nEach entry is one of:\n\n- `exposures`: every dbt exposure (`exposure:weekly_*` for some by name)\n- `tag:report`: models with that tag\n- `folder:reporting`: models under a folder, by name or path (`folder:models/reporting`)\n- `file:rpt_pnl.sql`: one file or model (`file:models/marts/rpt_pnl.sql`)\n- `path:models/marts`: a dbt path selector\n- any dbt selector, for example `tag:finance,config.materialized:view` or `rpt_*`\n\nExample combining several places:\n\n```json\n\"dbtAirflow.reports.include\": [\n  \"exposures\",\n  \"tag:report\",\n  \"folder:one_reporting_views\",\n  \"file:rpt_pnl.sql\"\n]\n```\n\nSources (tables) are never reports.",
